@@ -1,47 +1,135 @@
 <script>
-	import { getImageProps } from '$lib/sanity';
-	import { onMount } from 'svelte';
-	import { page } from '$app/stores';
-	import { Image } from "@unpic/svelte";
+	import { imageBuilder } from '$lib/sanity';
+	import { onMount, onDestroy } from 'svelte';
+	import { bindFlick, preloadFrames } from '$lib/flickCycle';
 
-	let imageLoaded = false;
-
-	function handleImageLoad() {
-		imageLoaded = true;
-	}
+	const SIZES = '(min-width: 2500px) 20vw, (min-width: 1700px) 25vw, (min-width: 1280px) 34vw, 50vw';
+	const WIDTHS = [480, 800, 1200];
 
 	export let project;
 	export let index;
+	export let flicker = false;
 
+	let imageLoaded = false;
 	let visible = false;
-	onMount(() => {
-			const timeout = setTimeout(() => {
-				visible = true;
-			}, Math.min(index * 100, 2500));
+	let armed = false;
+	let active = 0;
+	let root;
+	let reduceMotion = false;
+	let cycle = 0;
+	let stopFlick = () => {};
 
-			return () => {
-				clearTimeout(timeout);
-			};
+	function frameUrl(ref, maxEdge) {
+		const size = ref.match(/-(\d+)x(\d+)-/);
+		const sourceWidth = size ? Number(size[1]) : 0;
+		const sourceHeight = size ? Number(size[2]) : 0;
+		// Only set width. Setting both width and height makes the image CDN crop to that ratio.
+		const width =
+			sourceWidth > 0 && sourceHeight > sourceWidth
+				? Math.max(1, Math.round(maxEdge * (sourceWidth / sourceHeight)))
+				: maxEdge;
+		return {
+			url: imageBuilder.image({ asset: { _ref: ref } }).width(width).auto('format').url(),
+			width
+		};
+	}
+
+	function buildFrames(refs) {
+		if (!Array.isArray(refs)) return [];
+		return refs
+			.filter((ref) => typeof ref === 'string' && ref.startsWith('image-'))
+			.map((ref) => {
+				const urls = WIDTHS.map((maxEdge) => frameUrl(ref, maxEdge));
+				return {
+					ref,
+					src: urls[1].url,
+					srcset: urls.map((item) => `${item.url} ${item.width}w`).join(', '),
+					sizes: SIZES
+				};
+			});
+	}
+
+	$: frames = buildFrames(project?.flick_refs);
+
+	function markLoaded() {
+		imageLoaded = true;
+	}
+
+	function cancelFlick() {
+		cycle += 1;
+		stopFlick();
+		stopFlick = () => {};
+	}
+
+	function onEnter() {
+		cancelFlick();
+		const token = cycle;
+		if (!flicker || reduceMotion || frames.length < 2) return;
+		const pending = frames;
+		preloadFrames(pending).then(() => {
+			if (token !== cycle) return;
+			armed = true;
+			stopFlick = bindFlick(pending.length, (frame) => {
+				active = frame;
+			});
+		});
+	}
+
+	function onExit() {
+		cancelFlick();
+		active = 0;
+		armed = false;
+	}
+
+	onMount(() => {
+		reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const timeout = setTimeout(() => {
+			visible = true;
+		}, Math.min(index * 100, 2500));
+
+		const first = root?.querySelector('.project-image');
+		if (first instanceof HTMLImageElement && first.complete && first.naturalWidth) markLoaded();
+		if (reduceMotion) {
+			cancelFlick();
+			active = 0;
+			armed = false;
+		}
+
+		return () => {
+			clearTimeout(timeout);
+		};
 	});
 
-	let { src, srcset, sizes, width, height, imageType } = getImageProps({ image: project.featured_image, maxWidth: 2000 });
+	onDestroy(cancelFlick);
 </script>
 
-<a class="work-box{visible ? ' visible' : ''}" href={`/work/${project.slug}`}>
+<a
+	class="work-box{visible ? ' visible' : ''}"
+	href={`/work/${project.slug}`}
+	bind:this={root}
+	on:mouseenter={onEnter}
+	on:mouseleave={onExit}
+>
 	<div class="project-summary" id="square">
-		<div class="project-image-container" class:image-loaded={imageLoaded} >
-			{#if project.featured_image?.asset}
-				<Image
-					class="project-image"
-					src={project.featured_image.asset.url}  
-					layout="constrained"
-					width={project.featured_image.asset.metadata.dimensions.width}
-					aspectRatio={project.featured_image.asset.metadata.dimensions.aspectRatio}
-					background="#FFFFFF"
-					on:load={handleImageLoad}
-					sizes="(max-width: 640px) 640px, (max-width: 750px) 750px, (max-width: 828px) 828px, (max-width: 960px) 960px, (max-width: 1080px) 1080px, (max-width: 1280px) 1280px, (max-width: 1668px) 1668px, (max-width: 1920px) 1920px, (max-width: 2048px) 2048px, (max-width: 2560px) 2560px, (max-width: 3200px) 3200px, (max-width: 3840px) 3840px, (max-width: 4480px) 4480px, (max-width: 5120px) 5120px, (max-width: 6016px) 6016px, 100vw"
-					alt={project.featured_image.asset.altText || project.title}
-				/>	
+		<div class="project-image-container" class:image-loaded={imageLoaded}>
+			{#if frames.length}
+				{#each frames as frame, i (frame.ref)}
+					{#if i === 0 || armed}
+						<img
+							class="project-image"
+							class:visible={i === active}
+							src={frame.src}
+							srcset={frame.srcset}
+							sizes={frame.sizes}
+							alt={i === active ? project.title : ''}
+							decoding="async"
+							loading={i === 0 && index >= 8 ? 'lazy' : 'eager'}
+							on:load={() => {
+								if (i === 0) markLoaded();
+							}}
+						/>
+					{/if}
+				{/each}
 			{:else}
 				<div class="placeholder-image">No image available</div>
 			{/if}
@@ -53,16 +141,11 @@
 </a>
 
 <style>
-	.image-loaded {
-		
-	}
-
-	:global(.project-image) {
+	.project-image-container {
 		opacity: 0;
-		transition: opacity 1s;
 	}
 
-	.image-loaded :global(.project-image){
+	.image-loaded {
 		opacity: 1;
 		transition: opacity 1s;
 	}
@@ -113,13 +196,25 @@
 
 	.project-image-container {
 		position: absolute;
-    top: var(--half-space);
-    left: var(--half-space);
-    right: var(--half-space);
-    bottom: calc(var(--half-space) + 0px);
-    display: flex;
-    align-items: start;
-    justify-content: start;
+		top: var(--half-space);
+		left: var(--half-space);
+		right: var(--half-space);
+		bottom: var(--half-space);
+	}
+
+	.project-image {
+		position: absolute;
+		top: 0;
+		left: 0;
+		display: none;
+		width: 100%;
+		height: calc(100% - var(--full-space));
+		object-fit: contain;
+		object-position: left top;
+	}
+
+	.project-image.visible {
+		display: block;
 	}
 
 	.placeholder-image {
@@ -130,14 +225,6 @@
 		justify-content: center;
 		background: #f5f5f5;
 		color: #666;
-	}
-
-	:global(.project-image) {
-		object-fit: contain !important;
-		object-position: left !important;
-		width: fit-content !important;
-		max-width: 100% !important;
-		max-height: calc(100% - var(--full-space)) !important;
 	}
 
 	.work-box .project-summary {

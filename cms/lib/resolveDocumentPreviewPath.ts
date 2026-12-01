@@ -11,8 +11,9 @@ export function resolveDocumentPreviewPath(document: SanityDocumentLike): string
       return '/info'
     case 'homepage':
     case 'splashscreen':
-    case 'settings':
       return '/'
+    case 'settings':
+      return '/work'
     default:
       return null
   }

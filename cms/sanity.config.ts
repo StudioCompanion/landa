@@ -77,6 +77,9 @@ const locations = {
   settings: defineLocations({
     message: 'Used across the site',
     tone: 'caution',
+    resolve: () => ({
+      locations: [{title: 'Work', href: '/work'}],
+    }),
   }),
   splashscreen: defineLocations({
     select: {},

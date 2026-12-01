@@ -4,8 +4,20 @@ const settings: SchemaTypeDefinition = {
   title: 'Settings',
   name: 'settings',
   type: 'document',
-  groups: [{title: 'SEO', name: 'seo', default: true}],
+  groups: [
+    {title: 'Work', name: 'work', default: true},
+    {title: 'SEO', name: 'seo'},
+  ],
   fields: [
+    {
+      title: 'Work page hover flicker',
+      name: 'work_page_flicker',
+      type: 'boolean',
+      group: 'work',
+      initialValue: false,
+      description:
+        'Off by default. When on, tiles on /work cycle through the overview image and the first three images in the project while hovered. Preview shows this before it is published.',
+    },
     {
       title: 'SEO Title',
       name: 'seo_title',

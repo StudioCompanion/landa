@@ -34,23 +34,28 @@ export const projectsQuery = groq`*[_type == 'project']|order(orderRank) {
     _id,
     title,
     "slug": slug.current,
-    caption,
-    featured_image{..., asset->},
-    "image_stack": image_stack[]{..., asset->},
-    homepage_image{..., asset->},
-    "homepage_video": homepage_video.asset->{
-        url,
-        "metadata": {
-          ...,
-          "playbackId": playbackId,
-          "aspectRatio": metadata.dimensions.aspectRatio,
-          "duration": metadata.duration
-        }
-      },
-      "video_thumbnail": video_thumbnail.asset->{
-        url,
-        "aspectRatio": metadata.dimensions.aspectRatio
-      }
+    "flick_overview": featured_image.asset._ref
+  }`;
+
+// Used only when Settings → Work page hover flicker is on.
+// Order is the overview image, then images as they appear down the project.
+export const projectsFlickQuery = groq`*[_type == 'project']|order(orderRank) {
+    _id,
+    title,
+    "slug": slug.current,
+    "flick_overview": featured_image.asset._ref,
+    "flick_body": modules[]{
+      "refs": select(
+        _type == "media_module" && media.media_type == "image" => [media.image.asset._ref],
+        _type == "grid_module" => items[media_type == "image"].image.asset._ref,
+        _type == "carousel_module" => slides[]{
+          "r": select(
+            _type == "media" && media_type == "image" => [image.asset._ref],
+            _type == "grid_carousel_module" => items[media_type == "image"].image.asset._ref
+          )
+        }.r
+      )
+    }.refs
   }`;
   
   export const projectsHomepageQuery = groq`*[_type == 'project' && show_homepage == true]|order(orderRank) {
@@ -143,7 +148,8 @@ export const settingsQuery = groq`*[_type == "settings"][0] {
     seo_title,
     seo_description,
     seo_image,
-    canonical_url
+    canonical_url,
+    work_page_flicker
 }`;
 
 

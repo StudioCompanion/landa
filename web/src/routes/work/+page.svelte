@@ -31,4 +31,4 @@
 	/>
 </svelte:head>
 
-<ProjectSummaryList projects={data.projects} />
+<ProjectSummaryList projects={data.projects} flicker={data.workFlicker} />

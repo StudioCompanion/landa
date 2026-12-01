@@ -3,6 +3,7 @@
 
 	export let projects;
 	export let homepage = false;
+	export let flicker = false;
 
 	import { page } from '$app/stores';
 
@@ -10,7 +11,7 @@
 
 <div class:work-route={$page.route.id === '/work'} class:project-summary-list={$page.route.id === '/'}>
 	{#each projects as project, index}
-		<ProjectSummary {project} {index} />
+		<ProjectSummary {project} {index} {flicker} />
 	{/each}
 </div>
 
